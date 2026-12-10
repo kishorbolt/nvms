@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background-color: #fef3c7;
+    color: #071426;
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid #d97706;
+    outline-offset: 2px;
+  }
+}

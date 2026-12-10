@@ -1,0 +1,44 @@
+# Environment & Secrets
+.env
+*.env
+!.env.example
+
+# Python Backend
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Uploaded Demo Media (generated at runtime / via seed)
+backend/uploads/images/*
+backend/uploads/pdfs/*
+!backend/uploads/images/.gitkeep
+!backend/uploads/pdfs/.gitkeep
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+# Database and local backups
+*.db
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+*.bak
+
+# Private keys and certificates
+*.pem
+*.key
+
+# IDE files
+.vscode/
+.idea/
