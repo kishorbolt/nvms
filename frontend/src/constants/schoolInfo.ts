@@ -6,7 +6,7 @@ export const SCHOOL_INFO = {
   address:
     'Ramachandrapuram, Nariyambut Post, Ambur – 635808, Tirupattur District, Tamil Nadu, India',
   email: 'principalvnvms@gmail.com',
-  logoPath: '/nalinilogo.webp',
+  logoPath: '/nalinilogonew.png',
   mapsDirectionsUrl: 'https://share.google/2GUQbmr7Udfiv7ITY',
   mapsEmbedUrl:
     'https://maps.google.com/maps?q=V+Nalini+Vidyalaya+Matriculation+School,+Ramachandrapuram,+Nariyambut+Post,+Ambur+635808,+Tamil+Nadu&t=&z=15&ie=UTF8&iwloc=&output=embed',
