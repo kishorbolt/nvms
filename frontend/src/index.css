@@ -8,7 +8,7 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-ivory-50 text-slate-800 antialiased;
   }
 
   h1,
@@ -18,13 +18,13 @@
   }
 
   ::selection {
-    background-color: #fef3c7;
+    background-color: #ffedd5;
     color: #071426;
   }
 
   a:focus-visible,
   button:focus-visible {
-    outline: 2px solid #d97706;
+    outline: 2px solid #ea580c;
     outline-offset: 2px;
   }
 }

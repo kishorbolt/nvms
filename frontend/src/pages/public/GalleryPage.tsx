@@ -127,14 +127,14 @@ export const GalleryPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div className="space-y-3 max-w-3xl">
-        <p className="text-xs font-bold uppercase tracking-widest text-amber-700">
+      <div className="bg-gradient-to-br from-ivory-100 via-white to-orange-50/60 rounded-2xl p-7 sm:p-10 shadow-sm border border-amber-200/80 space-y-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-orange-600">
           {SCHOOL_INFO.shortName} • {SCHOOL_INFO.location}
         </p>
-        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-slate-900">
+        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-navy-950">
           Campus Photo Gallery
         </h1>
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-slate-600 leading-relaxed max-w-3xl">
           Photographs of our school campus, academic buildings, A.P.J. Block, and entrance archway
           in Ambur, along with official photographs published by the school administration.
         </p>
@@ -149,8 +149,8 @@ export const GalleryPage: React.FC = () => {
               onClick={() => setSelectedCategory(cat)}
               className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 selectedCategory === cat
-                  ? 'bg-navy-900 text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-200'
               }`}
             >
               {cat}
@@ -190,7 +190,7 @@ export const GalleryPage: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setPreviewItem(item)}
-              className="group text-left bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md hover:border-navy-200 transition-all"
+              className="group text-left bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md hover:border-orange-200 transition-all"
             >
               {item.src && !brokenImages[item.id] ? (
                 <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
@@ -210,10 +210,10 @@ export const GalleryPage: React.FC = () => {
                 </div>
               )}
               <div className="p-4">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
                   {item.category}
                 </span>
-                <h2 className="font-serif font-bold text-slate-900 mt-1 group-hover:text-navy-800 transition-colors">
+                <h2 className="font-serif font-bold text-navy-950 mt-1 group-hover:text-orange-700 transition-colors">
                   {item.title}
                 </h2>
                 {item.description && (
@@ -227,7 +227,7 @@ export const GalleryPage: React.FC = () => {
 
       {previewItem && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="gallery-lightbox-title"
@@ -237,14 +237,14 @@ export const GalleryPage: React.FC = () => {
             className="bg-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-200 bg-ivory-100/70">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
                   {previewItem.category}
                 </span>
                 <h3
                   id="gallery-lightbox-title"
-                  className="font-serif font-bold text-slate-900 text-base sm:text-lg"
+                  className="font-serif font-bold text-navy-950 text-base sm:text-lg"
                 >
                   {previewItem.title}
                 </h3>
@@ -253,16 +253,16 @@ export const GalleryPage: React.FC = () => {
                 type="button"
                 onClick={() => setPreviewItem(null)}
                 aria-label="Close photo preview"
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 transition-colors"
+                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-orange-50 transition-colors"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="bg-slate-950 flex items-center justify-center">
+            <div className="bg-ivory-50 flex items-center justify-center p-2">
               <img
                 src={previewItem.src}
                 alt={previewItem.alt}
-                className="w-full max-h-[72vh] object-contain"
+                className="w-full max-h-[72vh] object-contain rounded-lg"
               />
             </div>
             {previewItem.description && (

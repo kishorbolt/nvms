@@ -28,7 +28,7 @@ export const CAMPUS_PHOTOS: Record<
     alt: 'V. Nalini Vidyalaya Matric Hr. Sec. School scenic campus and main building framed by palm trees and hills in Ambur',
   },
   mainBuilding: {
-    src: '/unnamed (1).webp',
+    src: '/nalinividiyalaiyapagebg.png',
     title: 'Main Academic Building',
     alt: 'Three-storey main academic block of V. Nalini Vidyalaya Matric Hr. Sec. School',
   },

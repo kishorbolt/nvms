@@ -128,7 +128,7 @@ export const AdminNoticesPage: React.FC = () => {
         </div>
         <Link
           to="/admin/notices/create"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-sm font-semibold shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold shadow-sm transition-colors"
         >
           <PlusCircle className="h-4 w-4" />
           Create Notice
@@ -176,7 +176,7 @@ export const AdminNoticesPage: React.FC = () => {
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-navy-800 text-white text-sm font-semibold"
+            className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold transition-colors"
           >
             Search
           </button>

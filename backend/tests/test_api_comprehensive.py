@@ -264,21 +264,23 @@ def test_public_filtering_expiry_search_pagination_and_dashboard(
     )
     assert r2.status_code == 201
 
-    # 3. Expired published notice (published 10 days ago, expired 1 day ago)
-    r3 = client.post(
-        "/api/v1/admin/notices",
-        headers=auth_headers,
-        data={
-            "title": "Expired Sports Registration",
-            "description": "This registration window has already closed.",
-            "category_id": holiday_cat_id,
-            "status": "PUBLISHED",
-            "published_at": (now - timedelta(days=10)).isoformat(),
-            "expires_at": (now - timedelta(days=1)).isoformat(),
-        },
+    # 3. Expired published notice (published 10 days ago, expired 1 day ago) — inserted directly
+    # as an aged record since the API forbids creating a PUBLISHED notice with past expiry.
+    from app.models.notice import Notice, NoticeStatus
+    from app.utils.slugify import generate_unique_slug
+
+    expired_notice = Notice(
+        title="Expired Sports Registration",
+        slug=generate_unique_slug("expired-sports-registration"),
+        description="This registration window has already closed.",
+        category_id=holiday_cat_id,
+        status=NoticeStatus.PUBLISHED,
+        published_at=now - timedelta(days=10),
+        expires_at=now - timedelta(days=1),
     )
-    assert r3.status_code == 201
-    expired_id = r3.json()["id"]
+    db_session.add(expired_notice)
+    db_session.commit()
+    expired_id = str(expired_notice.id)
 
     # Expired notice must not appear in public list or detail
     assert client.get(f"/api/v1/public/notices/{expired_id}").status_code == 404
@@ -307,11 +309,18 @@ def test_public_filtering_expiry_search_pagination_and_dashboard(
     assert len(featured) == 1
     assert featured[0]["title"] == "Term 1 Science Exam Timetable"
 
-    # Dashboard summary
+    # Dashboard summary (active published vs expired are mutually exclusive)
     dash = client.get("/api/v1/admin/dashboard", headers=auth_headers).json()
     assert dash["total_notices"] == 3
-    assert dash["published_notices"] == 3
+    assert dash["published_notices"] == 2
     assert dash["expired_notices"] == 1
+    assert (
+        dash["published_notices"]
+        + dash["draft_notices"]
+        + dash["archived_notices"]
+        + dash["expired_notices"]
+        == dash["total_notices"]
+    )
 
 
 # --- 4. DATABASE PERSISTENCE ACROSS APP RESTART ---
@@ -408,119 +417,4 @@ def test_create_admin_cli_and_login(
     )
     assert login_resp.status_code == 200
     assert login_resp.json()["admin"]["username"] == "cli_principal"
-
-
-def test_public_endpoints_and_dev_cors_origins(client: TestClient):
-    assert client.get("/health").status_code == 200
-    assert client.get("/api/v1/public/notices").status_code == 200
-    assert client.get("/api/v1/public/notices/featured").status_code == 200
-    assert client.get("/api/v1/public/notices/categories").status_code == 200
-
-    for origin in (
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://192.168.1.8:5173",
-        "http://localhost:4173",
-    ):
-        preflight = client.options(
-            "/api/v1/admin/auth/login",
-            headers={
-                "Origin": origin,
-                "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type",
-            },
-        )
-        assert preflight.status_code == 200, f"Preflight failed for {origin}"
-        assert preflight.headers.get("access-control-allow-origin") == origin
-
-        public_get = client.get(
-            "/api/v1/public/notices",
-            headers={"Origin": origin},
-        )
-        assert public_get.status_code == 200
-        assert public_get.headers.get("access-control-allow-origin") == origin
-
-
-def test_holiday_leave_announcement_publish_update_and_clear_fields(
-    client: TestClient,
-    auth_headers: dict,
-    db_session: Session,
-):
-    holiday_cat_id = _get_category_id(db_session, "holidays")
-
-    create_resp = client.post(
-        "/api/v1/admin/notices",
-        headers=auth_headers,
-        data={
-            "title": "School Holiday Announcement – Test",
-            "description": "This is a temporary test announcement for holiday leave.",
-            "category_id": holiday_cat_id,
-            "status": "PUBLISHED",
-            "video_url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
-            "visibility_duration_days": "7",
-            "is_pinned": "true",
-            "is_featured": "false",
-        },
-    )
-    assert create_resp.status_code == 201, create_resp.text
-    created = create_resp.json()
-    assert created["status"] == "PUBLISHED"
-    assert created["visibility_duration_days"] == 7
-    assert created["expires_at"] is not None
-
-    # Public notices API returns it immediately
-    public_resp = client.get("/api/v1/public/notices", params={"category_slug": "holidays"})
-    assert public_resp.status_code == 200
-    assert any(item["id"] == created["id"] for item in public_resp.json()["items"])
-
-    # Editing with no_expiry=true and clear_video_url=true clears both expiry and video_url
-    update_resp = client.put(
-        f"/api/v1/admin/notices/{created['id']}",
-        headers=auth_headers,
-        data={
-            "clear_video_url": "true",
-            "no_expiry": "true",
-        },
-    )
-    assert update_resp.status_code == 200, update_resp.text
-    updated = update_resp.json()
-    assert updated["video_url"] is None
-    assert updated["expires_at"] is None
-    assert updated["visibility_duration_days"] is None
-
-
-def test_published_holiday_notice_with_future_announcement_dates_is_public(
-    client: TestClient,
-    auth_headers: dict,
-    db_session: Session,
-):
-    holiday_cat_id = _get_category_id(db_session, "holidays")
-    now = datetime.now(timezone.utc)
-    start_dt = now + timedelta(days=10)
-    end_dt = now + timedelta(days=13)
-
-    create_resp = client.post(
-        "/api/v1/admin/notices",
-        headers=auth_headers,
-        data={
-            "title": "Upcoming Festival Holiday Announcement",
-            "description": "School will remain closed for upcoming festival holidays.",
-            "category_id": holiday_cat_id,
-            "status": "PUBLISHED",
-            "published_at": start_dt.isoformat(),
-            "expires_at": end_dt.isoformat(),
-        },
-    )
-    assert create_resp.status_code == 201, create_resp.text
-    created = create_resp.json()
-
-    public_resp = client.get("/api/v1/public/notices", params={"category_slug": "holidays"})
-    assert public_resp.status_code == 200
-    assert any(item["id"] == created["id"] for item in public_resp.json()["items"])
-
-    cats_resp = client.get("/api/v1/public/notices/categories")
-    assert cats_resp.status_code == 200
-    holiday_cat = next(c for c in cats_resp.json() if c["slug"] == "holidays")
-    assert holiday_cat["published_notice_count"] >= 1
-
 

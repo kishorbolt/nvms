@@ -109,27 +109,27 @@ export const NoticeBoardPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       {/* Page Banner */}
-      <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 text-white rounded-2xl p-7 sm:p-10 shadow-md border border-navy-800 flex flex-wrap items-center justify-between gap-6">
+      <div className="bg-gradient-to-br from-ivory-100 via-white to-orange-50/60 text-slate-800 rounded-2xl p-7 sm:p-10 shadow-sm border border-amber-200/80 flex flex-wrap items-center justify-between gap-6">
         <div className="space-y-3 max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30">
-            <Bell className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            <Bell className="h-3.5 w-3.5 text-orange-600" />
             Official School Circulars &amp; Announcements
           </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-navy-950">
             Digital Notice Board
           </h1>
-          <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
             View active announcements, examination schedules, holidays, and downloadable PDF
             circulars published by {SCHOOL_INFO.shortName} administration.
           </p>
         </div>
 
         {!loading && !error && (
-          <div className="bg-navy-950/70 border border-navy-700/80 rounded-xl px-5 py-4 text-left sm:text-right shrink-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+          <div className="bg-white border border-amber-200 rounded-xl px-5 py-4 text-left sm:text-right shrink-0 shadow-sm">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
               Published Circulars
             </p>
-            <p className="font-serif text-2xl sm:text-3xl font-bold text-white mt-0.5">
+            <p className="font-serif text-2xl sm:text-3xl font-bold text-navy-950 mt-0.5">
               {meta.total_items}
             </p>
           </div>
@@ -147,12 +147,12 @@ export const NoticeBoardPage: React.FC = () => {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search notices by title or keyword..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-navy-700 focus:border-navy-700"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
               />
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition-colors shadow-sm"
+              className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold transition-colors shadow-sm"
             >
               Search
             </button>
@@ -167,10 +167,10 @@ export const NoticeBoardPage: React.FC = () => {
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
               pinnedOnly
                 ? 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm'
-                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-navy-200'
+                : 'bg-white border-slate-300 text-slate-700 hover:bg-orange-50/60 hover:border-orange-200'
             }`}
           >
-            <Pin className={`h-4 w-4 ${pinnedOnly ? 'text-amber-600' : 'text-slate-500'}`} />
+            <Pin className={`h-4 w-4 ${pinnedOnly ? 'text-orange-600' : 'text-slate-500'}`} />
             Pinned Only
           </button>
         </div>
@@ -185,8 +185,8 @@ export const NoticeBoardPage: React.FC = () => {
             }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
               selectedCategory === ''
-                ? 'bg-navy-900 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-navy-50 hover:text-navy-900'
+                ? 'bg-orange-600 text-white shadow-sm'
+                : 'bg-ivory-100 text-slate-700 hover:bg-orange-50 hover:text-orange-700'
             }`}
           >
             All Categories
@@ -201,8 +201,8 @@ export const NoticeBoardPage: React.FC = () => {
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 selectedCategory === cat.slug
-                  ? 'bg-navy-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-navy-50 hover:text-navy-900'
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'bg-ivory-100 text-slate-700 hover:bg-orange-50 hover:text-orange-700'
               }`}
             >
               {cat.name}
@@ -214,7 +214,9 @@ export const NoticeBoardPage: React.FC = () => {
 
       {/* Results */}
       {loading ? (
-        <LoadingSpinner label="Loading notices from database..." />
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm">
+          <LoadingSpinner label="Loading notices from database..." />
+        </div>
       ) : error ? (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-3">
           <XCircle className="h-8 w-8 text-rose-600 mx-auto" />
@@ -243,7 +245,7 @@ export const NoticeBoardPage: React.FC = () => {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-semibold hover:bg-navy-800 transition-colors"
+              className="px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 transition-colors"
             >
               Reset All Filters
             </button>

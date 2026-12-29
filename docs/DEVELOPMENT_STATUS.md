@@ -37,6 +37,15 @@ Last Updated: 2026-12-10
 - Added background `NoticeExpiryScheduler` (`backend/app/services/expiry_scheduler.py`) and manual `POST /api/v1/admin/notices/process-expired` endpoint.
 - Full backend `pytest` suite (`test_api_comprehensive.py` + `test_notice_expiry.py`) passed: **15 passed, 0 failed, 0 skipped**.
 
+### Notice Backend Reliability, Security & Concurrency Hardening — COMPLETE (2026-12-27)
+- Verified against Python `3.12.10` and PostgreSQL `19.0` (isolated `nalinividyalaya_db_test` database).
+- Fixed test DB safety guard (`sqlalchemy.engine.make_url()` + strict `*_test` enforcement in `backend/tests/conftest.py`).
+- Fixed `NoticeUpdatePayload` whitespace stripping, added `remove_video_url`, blocked `PUT` publishing with past `expires_at`, validated notice fields before uploading media (with orphan cleanup on failure), prevented silent `Gallery` cascade on media deletion (`409`), escaped SQL `LIKE` wildcards, and aligned `dashboard`/`admin` `PUBLISHED` vs `EXPIRED` counts to be mutually exclusive.
+- Eliminated a threadpool-vs-DB-pool deadlock discovered at `c=150` by replacing `BaseHTTPMiddleware` with pure ASGI `SecurityHeadersMiddleware` and using shared `Depends(get_db, scope="function", max_concurrency=...)`.
+- Added chunked bounded upload reads, canonical Pillow image extensions, `DecompressionBombError` handling, `Path.is_relative_to()`, immutable image caching + `ETag`/`304`/`HEAD`, `503` readiness health checks, per-IP login rate limiting (`429`), active-JWT revocation on password change, PostgreSQL advisory locking + `revoked_tokens` purging in `NoticeExpiryScheduler`, production config guardrails, `COUNT(*) OVER()` single-query public listing, and cached `DISPLAY_TIMEZONE` handling.
+- Full backend `pytest` suite (`test_api_comprehensive.py`, `test_notice_expiry.py`, `test_notice_reliability.py`): **27 passed, 0 failed, 1 Starlette deprecation warning**.
+- Safe staged load test script added at `backend/scripts/load_test_notices.py` (strictly targets `*_test` DB + temp upload dir); measured `0%` error rate up to `500` concurrent users (`120.7 req/s`, `p50=766ms`, `p95=5068ms` with 2s think time on 1 worker sharing host CPU with Postgres & load client).
+
 ## Pending / Client Action Items
 - Create local administrator credentials in `nalinividyalaya_db` via `scripts/create_admin.py` to test authenticated admin flows (`login -> create -> upload image/PDF -> publish -> edit -> delete`) live in the browser UI.
 - Replace clearly marked `[Demonstration Content]` placeholders on portfolio pages with official V Nalini Vidyalaya content in the production frontend phase.

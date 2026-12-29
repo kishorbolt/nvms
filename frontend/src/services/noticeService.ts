@@ -56,7 +56,7 @@ function buildNoticeFormData(payload: NoticeFormPayload, isUpdate = false): Form
   if (payload.video_url !== undefined) {
     if (payload.video_url.trim() === '') {
       if (isUpdate) {
-        formData.append('clear_video_url', 'true');
+        formData.append('remove_video_url', 'true');
       }
     } else {
       formData.append('video_url', payload.video_url);

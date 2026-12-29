@@ -511,7 +511,7 @@ export const AdminNoticeEditorPage: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-sm font-semibold disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold disabled:opacity-50 shadow-sm transition-colors"
           >
             <Send className="h-4 w-4" />
             {submitting ? 'Publishing...' : 'Publish Notice'}

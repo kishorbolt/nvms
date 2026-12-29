@@ -72,7 +72,7 @@ class LocalStorageProvider(BaseStorageProvider):
         if ".." in Path(cleaned).parts:
             raise ValidationError("Invalid file path detected")
         target = (self.base_dir / cleaned).resolve()
-        if not str(target).startswith(str(self.base_dir)):
+        if not target.is_relative_to(self.base_dir):
             raise ValidationError("Path traversal attempt blocked")
         return target
 
@@ -122,19 +122,34 @@ class CloudinaryStorageProvider(BaseStorageProvider):
         )
 
 
-def get_storage_provider() -> BaseStorageProvider:
-    """Return the configured storage provider instance."""
+def get_storage_provider(provider_name: Optional[str] = None) -> BaseStorageProvider:
+    """Return the configured storage provider instance without silent fallback."""
     settings = get_settings()
-    if settings.STORAGE_PROVIDER.lower() == "cloudinary":
+    selected = (provider_name if provider_name is not None else settings.STORAGE_PROVIDER).strip().lower()
+    if selected == "local":
+        return LocalStorageProvider(settings.upload_path)
+    if selected == "cloudinary":
         return CloudinaryStorageProvider()
-    return LocalStorageProvider(settings.upload_path)
+    raise ValueError(
+        f"Unsupported STORAGE_PROVIDER '{selected}'. Allowed values: 'local', 'cloudinary'."
+    )
 
 
-async def validate_and_store_upload(
+@dataclass
+class PreparedUploadBytes:
+    """Validated metadata and bounded in-memory bytes read asynchronously from UploadFile."""
+
+    raw_filename: str
+    ext: str
+    detected_type: MediaType
+    content: bytes
+
+
+async def read_and_precheck_upload(
     upload: UploadFile,
     expected_type: Optional[MediaType] = None,
-) -> StoredFileResult:
-    """Validate file extension, MIME type, binary signature, and size before saving."""
+) -> PreparedUploadBytes:
+    """Perform extension/MIME checks and bounded chunked async read (no disk/DB I/O)."""
     settings = get_settings()
     if not upload.filename:
         raise ValidationError("Uploaded file must have a valid filename")
@@ -157,68 +172,113 @@ async def validate_and_store_upload(
             f"Invalid file type. Expected {expected_type.value}, received {detected_type.value}"
         )
 
-    content = await upload.read()
-    file_size = len(content)
-    if file_size == 0:
+    if detected_type == MediaType.IMAGE:
+        max_bytes = settings.MAX_IMAGE_SIZE_MB * 1024 * 1024
+        size_error = f"Image exceeds maximum allowed size of {settings.MAX_IMAGE_SIZE_MB} MB"
+        if content_type and content_type not in ALLOWED_IMAGE_MIME_TYPES:
+            raise ValidationError("Invalid image MIME type")
+    else:
+        max_bytes = settings.MAX_PDF_SIZE_MB * 1024 * 1024
+        size_error = f"PDF exceeds maximum allowed size of {settings.MAX_PDF_SIZE_MB} MB"
+        if content_type and content_type not in ALLOWED_PDF_MIME_TYPES:
+            raise ValidationError("Invalid PDF MIME type")
+
+    # Bounded chunked read prevents buffering oversized payloads into memory
+    content = await _read_upload_bounded(
+        upload=upload,
+        max_bytes=max_bytes,
+        chunk_size=settings.UPLOAD_READ_CHUNK_BYTES,
+        error_message=size_error,
+    )
+    if len(content) == 0:
         raise ValidationError("Uploaded file is empty")
 
+    return PreparedUploadBytes(
+        raw_filename=raw_filename,
+        ext=ext,
+        detected_type=detected_type,
+        content=content,
+    )
+
+
+def validate_and_persist_prepared(prepared: PreparedUploadBytes) -> StoredFileResult:
+    """Synchronously verify binary content and write to storage (run off the event loop)."""
+    content = prepared.content
+    file_size = len(content)
     width: Optional[int] = None
     height: Optional[int] = None
 
-    if detected_type == MediaType.IMAGE:
-        max_bytes = settings.MAX_IMAGE_SIZE_MB * 1024 * 1024
-        if file_size > max_bytes:
-            raise ValidationError(
-                f"Image exceeds maximum allowed size of {settings.MAX_IMAGE_SIZE_MB} MB"
-            )
-        if content_type and content_type not in ALLOWED_IMAGE_MIME_TYPES:
-            raise ValidationError("Invalid image MIME type")
-
+    if prepared.detected_type == MediaType.IMAGE:
         try:
             with Image.open(BytesIO(content)) as img:
                 img.verify()
             with Image.open(BytesIO(content)) as img_meta:
                 width, height = img_meta.size
                 image_format = (img_meta.format or "").upper()
-                format_mime_map = {
-                    "JPEG": "image/jpeg",
-                    "PNG": "image/png",
-                    "WEBP": "image/webp",
+                format_map = {
+                    "JPEG": ("image/jpeg", ".jpg"),
+                    "PNG": ("image/png", ".png"),
+                    "WEBP": ("image/webp", ".webp"),
                 }
-                if image_format not in format_mime_map:
+                if image_format not in format_map:
                     raise ValidationError("Unsupported image binary format")
-                canonical_mime = format_mime_map[image_format]
+                canonical_mime, canonical_ext = format_map[image_format]
+        except Image.DecompressionBombError as exc:
+            raise ValidationError("Image dimensions exceed safe processing limits") from exc
         except (UnidentifiedImageError, OSError) as exc:
             raise ValidationError("Uploaded file is not a valid image") from exc
 
         subdir = "images"
     else:
-        max_bytes = settings.MAX_PDF_SIZE_MB * 1024 * 1024
-        if file_size > max_bytes:
-            raise ValidationError(
-                f"PDF exceeds maximum allowed size of {settings.MAX_PDF_SIZE_MB} MB"
-            )
-        if content_type and content_type not in ALLOWED_PDF_MIME_TYPES:
-            raise ValidationError("Invalid PDF MIME type")
         if not content.startswith(b"%PDF-"):
             raise ValidationError("Uploaded file does not have a valid PDF signature")
 
         canonical_mime = "application/pdf"
+        canonical_ext = ".pdf"
         subdir = "pdfs"
 
-    stored_filename = f"{uuid.uuid4().hex}{ext}"
+    stored_filename = f"{uuid.uuid4().hex}{canonical_ext}"
     provider = get_storage_provider()
     storage_key, public_url = provider.save_bytes(content, subdir, stored_filename)
 
     return StoredFileResult(
-        original_filename=raw_filename[:255],
+        original_filename=prepared.raw_filename[:255],
         stored_filename=stored_filename,
         mime_type=canonical_mime,
         file_size=file_size,
-        media_type=detected_type,
+        media_type=prepared.detected_type,
         storage_provider=provider.provider_name,
         storage_key=storage_key,
         public_url=public_url,
         width=width,
         height=height,
     )
+
+
+async def _read_upload_bounded(
+    upload: UploadFile,
+    max_bytes: int,
+    chunk_size: int,
+    error_message: str,
+) -> bytes:
+    """Read an UploadFile in chunks, rejecting immediately if size exceeds max_bytes."""
+    chunks = bytearray()
+    total = 0
+    while True:
+        chunk = await upload.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValidationError(error_message)
+        chunks.extend(chunk)
+    return bytes(chunks)
+
+
+async def validate_and_store_upload(
+    upload: UploadFile,
+    expected_type: Optional[MediaType] = None,
+) -> StoredFileResult:
+    """Validate extension, MIME type, bounded size, and binary signature before saving."""
+    prepared = await read_and_precheck_upload(upload, expected_type=expected_type)
+    return validate_and_persist_prepared(prepared)

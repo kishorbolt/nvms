@@ -37,23 +37,23 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-ivory-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md space-y-6">
         <div className="text-center space-y-3">
           <div className="flex justify-center">
-            <div className="bg-white rounded-2xl p-2 shadow-lg inline-flex">
+            <div className="bg-white rounded-2xl p-2.5 border border-amber-200/80 shadow-sm inline-flex">
               <SchoolEmblem className="h-14 w-14" />
             </div>
           </div>
-          <h1 className="font-serif text-2xl font-bold text-white">
+          <h1 className="font-serif text-2xl font-bold text-navy-950">
             Administrator Portal Login
           </h1>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-600">
             {SCHOOL_INFO.name} • Digital Notice Board CMS
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8 space-y-6">
+        <div className="bg-white rounded-2xl shadow-md border border-amber-200/70 p-6 sm:p-8 space-y-6">
           {error && (
             <div className="rounded-lg bg-rose-50 border border-rose-200 p-3.5 flex items-start gap-2.5 text-sm text-rose-800">
               <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -74,7 +74,7 @@ export const AdminLoginPage: React.FC = () => {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="Enter administrator username or email"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-navy-700 focus:border-navy-700"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
               />
             </div>
 
@@ -92,7 +92,7 @@ export const AdminLoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-navy-700 focus:border-navy-700"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
                 />
               </div>
             </div>
@@ -100,7 +100,7 @@ export const AdminLoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-navy-800 hover:bg-navy-900 text-white font-semibold text-sm transition-colors disabled:opacity-60"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm transition-colors disabled:opacity-60 shadow-sm"
             >
               <LogIn className="h-4 w-4" />
               {submitting ? 'Signing In...' : 'Sign In to Dashboard'}
@@ -108,7 +108,7 @@ export const AdminLoginPage: React.FC = () => {
           </form>
 
           <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-            <Link to="/" className="inline-flex items-center gap-1 text-navy-700 font-semibold hover:underline">
+            <Link to="/" className="inline-flex items-center gap-1 text-orange-700 font-semibold hover:underline">
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to School Website
             </Link>

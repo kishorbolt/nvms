@@ -54,8 +54,10 @@ class AdminRepository:
         self.db.refresh(admin)
         return admin
 
-    def update_password(self, admin: Admin, password_hash: str) -> Admin:
+    def update_password(self, admin: Admin, password_hash: str, bump_token_version: bool = True) -> Admin:
         admin.password_hash = password_hash
+        if bump_token_version:
+            admin.token_version = int(admin.token_version or 1) + 1
         self.db.commit()
         self.db.refresh(admin)
         return admin
@@ -69,9 +71,10 @@ class AdminRepository:
             self.db.add(RevokedToken(jti=jti, expires_at=expires_at))
             self.db.commit()
 
-    def purge_expired_revoked_tokens(self) -> int:
+    def purge_expired_revoked_tokens(self, commit: bool = True) -> int:
         now = datetime.now(timezone.utc)
         stmt = delete(RevokedToken).where(RevokedToken.expires_at < now)
         result = self.db.execute(stmt)
-        self.db.commit()
+        if commit:
+            self.db.commit()
         return result.rowcount or 0

@@ -5,8 +5,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.api.deps import db_session_dep
 from app.core.exceptions import NotFoundError
-from app.database.session import get_db
 from app.repositories.portfolio_repository import PortfolioRepository
 from app.schemas.portfolio import GalleryItemResponse, SchoolProfileResponse
 
@@ -18,7 +18,7 @@ router = APIRouter(tags=["Public School Portfolio"])
     response_model=SchoolProfileResponse,
     summary="Get school profile information",
 )
-def get_school_profile(db: Session = Depends(get_db)) -> SchoolProfileResponse:
+def get_school_profile(db: Session = db_session_dep) -> SchoolProfileResponse:
     """Retrieve institutional profile metadata stored in PostgreSQL."""
     repo = PortfolioRepository(db)
     profile = repo.get_school_profile()
@@ -35,7 +35,7 @@ def get_school_profile(db: Session = Depends(get_db)) -> SchoolProfileResponse:
 def list_gallery(
     category: Optional[str] = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> List[GalleryItemResponse]:
     """Retrieve published campus and event photographs."""
     repo = PortfolioRepository(db)

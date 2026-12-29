@@ -82,7 +82,7 @@ export const AdminMediaPage: React.FC = () => {
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy-800 hover:bg-navy-900 text-white text-sm font-semibold cursor-pointer">
+        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold cursor-pointer shadow-sm transition-colors">
           <Upload className="h-4 w-4" />
           {uploading ? 'Uploading...' : 'Upload Image / PDF'}
           <input
@@ -118,10 +118,10 @@ export const AdminMediaPage: React.FC = () => {
               setPage(1);
               setTypeFilter(t);
             }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
               typeFilter === t
-                ? 'bg-navy-800 text-white border-navy-800'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                ? 'bg-orange-600 text-white border-orange-600'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-orange-50 hover:text-orange-700'
             }`}
           >
             {t === '' ? 'All Media' : t === 'IMAGE' ? 'Images' : 'PDF Documents'}

@@ -23,7 +23,7 @@ Tokens include a unique `jti` claim. Calling `POST /api/v1/admin/auth/logout` re
 
 ### `GET /health`
 - **Auth**: None
-- **Response (`200 OK`)**:
+- **Response (`200 OK` when connected, `503 Service Unavailable` when disconnected)**:
 ```json
 {
   "status": "ok",
@@ -154,7 +154,7 @@ List published campus/event gallery items (`category` optional, `limit` default 
 }
 ```
 - **Response (`200 OK`)**: `TokenResponse` (`access_token`, `token_type`, `expires_in`, `admin`).
-- **Errors**: `401 Unauthorized` on invalid credentials, `403 Forbidden` if inactive.
+- **Errors**: `401 Unauthorized` on invalid credentials, `403 Forbidden` if inactive, `429 Too Many Requests` (with `Retry-After`) after exceeding `LOGIN_RATE_LIMIT_MAX_ATTEMPTS` within `LOGIN_RATE_LIMIT_WINDOW_SECONDS`.
 
 ### `POST /api/v1/admin/auth/logout`
 - **Auth**: Bearer JWT required
@@ -167,7 +167,8 @@ List published campus/event gallery items (`category` optional, `limit` default 
 ### `POST /api/v1/admin/auth/change-password`
 - **Auth**: Bearer JWT required
 - **Body**: `{"current_password": "...", "new_password": "..."}`
-- **Response (`200 OK`)**: `{"message": "Password updated successfully"}`
+- **Response (`200 OK`)**: `{"message": "Password updated successfully. Please sign in again."}`
+- **Notes**: Rejects reusing the current password (`422`), increments `admins.token_version` (immediately invalidating **all** active JWTs across all devices), and revokes the caller's active JWT `jti`.
 
 ---
 
@@ -177,9 +178,9 @@ List published campus/event gallery items (`category` optional, `limit` default 
 - **Auth**: Bearer JWT required
 - **Query Parameters**: `recent_limit` (default `5`, max `20`)
 - **Response (`200 OK`)**:
-  - `total_notices`, `published_notices`, `draft_notices`, `archived_notices`, `pinned_notices`, `expired_notices`, `total_media_files`
+  - `total_notices`, `published_notices` (all non-expired `PUBLISHED`, live + future-scheduled), `scheduled_notices` (subset where `published_at > now`), `draft_notices`, `archived_notices`, `pinned_notices`, `expired_notices` (includes overdue `PUBLISHED` notices not yet swept), `total_media_files`
   - `recent_notices`: array of `NoticeAdminResponse`
-  - `category_breakdown`: array of `{category_id, category_name, category_slug, total_count, published_count}`
+  - `category_breakdown`: array of `{category_id, category_name, category_slug, total_count, published_count}` (matches `published_notices` & `GET /admin/notices?status=PUBLISHED`)
 
 ---
 
@@ -203,7 +204,7 @@ Create a notice with optional multipart image and PDF uploads and visibility dur
   - `title` (required, 3–255 chars)
   - `description` (required, 10–20000 chars)
   - `category_id` (required, UUID)
-  - `status` (`DRAFT` | `PUBLISHED` | `EXPIRED` | `ARCHIVED`, default `DRAFT`)
+  - `status` (`DRAFT` | `PUBLISHED`, default `DRAFT`; `EXPIRED` and `ARCHIVED` rejected with `422`; `PUBLISHED` with past `expires_at` rejected with `422`)
   - `video_url` (optional, `http://` or `https://`)
   - `published_at` (optional ISO-8601 datetime; naive inputs interpreted in `Asia/Kolkata`, stored in UTC)
   - `visibility_duration_days` (optional int `1..3650`; presets: `1`, `3`, `7`, `15`, `30`, `60`, or custom)
@@ -224,8 +225,8 @@ List all notices (`DRAFT`, `PUBLISHED`, `EXPIRED`, `ARCHIVED`) with pagination, 
 Retrieve a single notice regardless of status.
 
 ### `PUT /api/v1/admin/notices/{notice_id}`
-Update notice fields, status, expiry duration (`visibility_duration_days`, `expires_at`, `no_expiry`), or replace/remove image and PDF attachments (`multipart/form-data`).
-Supports `remove_featured_image=true` and `remove_pdf_attachment=true`.
+Update notice fields, status, expiry duration (`visibility_duration_days`, `expires_at`, `no_expiry`), or replace/remove image, PDF, and video URL (`multipart/form-data`).
+Supports `remove_featured_image=true`, `remove_pdf_attachment=true`, and `remove_video_url=true`. Whitespace-only `title`/`description` values are rejected (`422`). Manual status changes to `EXPIRED` or `ARCHIVED`, and direct `EXPIRED`/`ARCHIVED` → `PUBLISHED` transitions, are rejected (`422` — use `PATCH /publish` or `PATCH /archive`). Transitioning `DRAFT` → `PUBLISHED` with an `expires_at` in the past is rejected (`422`). Notice fields and new attachments commit atomically in a single DB transaction; if storage cleanup fails after rollback, returns `500` referencing the failed storage key(s).
 
 ### `DELETE /api/v1/admin/notices/{notice_id}`
 Permanently delete a notice.
@@ -260,11 +261,11 @@ All endpoints require Bearer JWT authentication.
 List uploaded media assets (`page`, `page_size`, `media_type`, `search`).
 
 ### `DELETE /api/v1/admin/media/{media_id}`
-Delete a media record and remove its local stored object.
+Delete a media record and remove its local stored object. Returns `409 Conflict` if referenced by any `gallery` item. Returns `500` if metadata was removed but deleting the stored object failed (manual cleanup required).
 
 ---
 
 ## 7. Static Media Retrieval
 
-### `GET /uploads/{subdir}/{filename}`
-Serves validated files from `images` or `pdfs` with path-traversal protection.
+### `GET / HEAD /uploads/{subdir}/{filename}`
+Serves validated files from `images` or `pdfs` with `Path.is_relative_to()` traversal protection, canonical MIME types, `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=<MEDIA_CACHE_MAX_AGE_SECONDS>, immutable`, `ETag`, `Last-Modified`, and `304 Not Modified` conditional request support (`If-None-Match` / `If-Modified-Since`). Images also include `Content-Security-Policy: default-src 'none'`.

@@ -21,6 +21,11 @@ export default {
           600: '#b45309',
           700: '#92400e',
         },
+        ivory: {
+          50: '#fdfbf7',
+          100: '#faf4e8',
+          200: '#f3e7cf',
+        },
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],

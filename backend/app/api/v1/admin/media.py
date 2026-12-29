@@ -3,16 +3,17 @@
 from typing import Optional
 import uuid
 
+import anyio
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_admin
-from app.database.session import get_db
+from app.api.deps import db_session_dep, get_current_admin
 from app.models.admin import Admin
 from app.models.media import MediaType
 from app.schemas.common import MessageResponse, PaginatedResponse
 from app.schemas.media import MediaResponse
 from app.services.media_service import MediaService
+from app.services.storage_service import read_and_precheck_upload
 
 router = APIRouter(prefix="/media", tags=["Admin Media Management"])
 
@@ -27,11 +28,13 @@ async def upload_media(
     file: UploadFile = File(...),
     media_type: Optional[MediaType] = Query(default=None),
     current_admin: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> MediaResponse:
-    """Validate and store an image (.jpg, .png, .webp) or PDF document."""
-    service = MediaService(db)
-    media = await service.upload_media(file, admin=current_admin, expected_type=media_type)
+    """Validate and store an image (.jpg, .png, .webp) or PDF document without blocking the event loop."""
+    prepared = await read_and_precheck_upload(file, expected_type=media_type)
+    media = await anyio.to_thread.run_sync(
+        MediaService(db).persist_media_from_prepared, prepared, current_admin
+    )
     return MediaResponse.model_validate(media)
 
 
@@ -46,7 +49,7 @@ def list_media(
     media_type: Optional[MediaType] = Query(default=None),
     search: Optional[str] = Query(default=None, max_length=200),
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> PaginatedResponse[MediaResponse]:
     """List uploaded images and PDFs with optional filtering."""
     service = MediaService(db)
@@ -66,7 +69,7 @@ def list_media(
 def delete_media(
     media_id: uuid.UUID,
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> MessageResponse:
     """Delete a media record and remove its stored file."""
     service = MediaService(db)

@@ -6,7 +6,12 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.gallery import Gallery
 from app.models.media import Media, MediaType
+
+
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class MediaRepository:
@@ -17,6 +22,10 @@ class MediaRepository:
 
     def get_by_id(self, media_id: uuid.UUID) -> Optional[Media]:
         return self.db.get(Media, media_id)
+
+    def count_gallery_references(self, media_id: uuid.UUID) -> int:
+        stmt = select(func.count(Gallery.id)).where(Gallery.media_id == media_id)
+        return int(self.db.scalar(stmt) or 0)
 
     def create(self, media: Media) -> Media:
         self.db.add(media)
@@ -35,8 +44,8 @@ class MediaRepository:
         if media_type is not None:
             filters.append(Media.media_type == media_type)
         if search and search.strip():
-            term = f"%{search.strip()}%"
-            filters.append(Media.original_filename.ilike(term))
+            term = f"%{_escape_like(search.strip())}%"
+            filters.append(Media.original_filename.ilike(term, escape="\\"))
 
         count_stmt = select(func.count(Media.id)).where(*filters)
         total = self.db.scalar(count_stmt) or 0

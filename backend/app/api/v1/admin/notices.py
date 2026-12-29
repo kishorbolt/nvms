@@ -4,13 +4,14 @@ from datetime import datetime
 from typing import List, Optional
 import uuid
 
+import anyio
 from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_admin
+from app.api.deps import db_session_dep, get_current_admin
 from app.core.exceptions import ValidationError
-from app.database.session import get_db
 from app.models.admin import Admin
+from app.models.media import MediaType
 from app.models.notice import NoticeStatus
 from app.repositories.category_repository import CategoryRepository
 from app.schemas.category import NoticeCategoryResponse
@@ -26,7 +27,8 @@ from app.schemas.notice import (
     VisibilityOptionsResponse,
 )
 from app.services.notice_service import NoticeService
-from app.utils.datetime_utils import DISPLAY_TIMEZONE_NAME, ensure_utc, format_ist_iso, utc_now
+from app.services.storage_service import read_and_precheck_upload
+from app.utils.datetime_utils import ensure_utc, format_ist_iso, get_display_timezone_name, utc_now
 
 router = APIRouter(prefix="/notices", tags=["Admin Notice Management"])
 
@@ -71,7 +73,7 @@ def _parse_optional_int(value: Optional[str], field_name: str) -> Optional[int]:
 )
 def list_admin_categories(
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> List[NoticeCategoryResponse]:
     """Return all active notice categories."""
     repo = CategoryRepository(db)
@@ -98,7 +100,7 @@ def get_visibility_options(
     ]
     presets.append(VisibilityOptionItem(label="Custom Duration / Date", days=None, mode="custom"))
     presets.append(VisibilityOptionItem(label="No Expiry", days=None, mode="no_expiry"))
-    return VisibilityOptionsResponse(display_timezone=DISPLAY_TIMEZONE_NAME, presets=presets)
+    return VisibilityOptionsResponse(display_timezone=get_display_timezone_name(), presets=presets)
 
 
 @router.post(
@@ -108,7 +110,7 @@ def get_visibility_options(
 )
 def process_expired_notices(
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> ExpirySweepResponse:
     """Trigger immediate expiration of PUBLISHED notices past expires_at."""
     now = utc_now()
@@ -144,7 +146,7 @@ async def create_notice(
     featured_image: Optional[UploadFile] = File(default=None),
     pdf_attachment: Optional[UploadFile] = File(default=None),
     current_admin: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> NoticeAdminResponse:
     """Create a notice (draft or published) with visibility duration and multipart attachments."""
     parsed_category_id = _parse_optional_uuid(category_id, "category_id")
@@ -172,12 +174,22 @@ async def create_notice(
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
 
-    service = NoticeService(db)
-    return await service.create_notice(
-        payload=payload,
-        admin=current_admin,
-        featured_image_file=featured_image,
-        pdf_attachment_file=pdf_attachment,
+    prepared_img = (
+        await read_and_precheck_upload(featured_image, expected_type=MediaType.IMAGE)
+        if featured_image and featured_image.filename
+        else None
+    )
+    prepared_pdf = (
+        await read_and_precheck_upload(pdf_attachment, expected_type=MediaType.PDF)
+        if pdf_attachment and pdf_attachment.filename
+        else None
+    )
+    return await anyio.to_thread.run_sync(
+        NoticeService(db).create_notice_sync,
+        payload,
+        current_admin,
+        prepared_img,
+        prepared_pdf,
     )
 
 
@@ -194,7 +206,7 @@ def list_admin_notices(
     search: Optional[str] = Query(default=None, max_length=200),
     is_pinned: Optional[bool] = Query(default=None),
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> PaginatedResponse[NoticeAdminResponse]:
     """List notices across all statuses (DRAFT, PUBLISHED, EXPIRED, ARCHIVED) with filtering."""
     service = NoticeService(db)
@@ -216,7 +228,7 @@ def list_admin_notices(
 def get_admin_notice(
     notice_id: uuid.UUID,
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> NoticeAdminResponse:
     """Retrieve a single notice regardless of status."""
     service = NoticeService(db)
@@ -245,11 +257,11 @@ async def update_notice(
     pdf_attachment_id: Optional[str] = Form(default=None),
     remove_featured_image: bool = Form(default=False),
     remove_pdf_attachment: bool = Form(default=False),
-    clear_video_url: bool = Form(default=False),
+    remove_video_url: bool = Form(default=False),
     featured_image: Optional[UploadFile] = File(default=None),
     pdf_attachment: Optional[UploadFile] = File(default=None),
     current_admin: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> NoticeAdminResponse:
     """Update notice fields, status, expiry configuration, or uploaded attachments."""
     try:
@@ -271,18 +283,28 @@ async def update_notice(
             pdf_attachment_id=_parse_optional_uuid(pdf_attachment_id, "pdf_attachment_id"),
             remove_featured_image=remove_featured_image,
             remove_pdf_attachment=remove_pdf_attachment,
-            clear_video_url=clear_video_url or (video_url is not None and video_url.strip() == ""),
+            remove_video_url=remove_video_url,
         )
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
 
-    service = NoticeService(db)
-    return await service.update_notice(
-        notice_id=notice_id,
-        payload=payload,
-        admin=current_admin,
-        featured_image_file=featured_image,
-        pdf_attachment_file=pdf_attachment,
+    prepared_img = (
+        await read_and_precheck_upload(featured_image, expected_type=MediaType.IMAGE)
+        if featured_image and featured_image.filename
+        else None
+    )
+    prepared_pdf = (
+        await read_and_precheck_upload(pdf_attachment, expected_type=MediaType.PDF)
+        if pdf_attachment and pdf_attachment.filename
+        else None
+    )
+    return await anyio.to_thread.run_sync(
+        NoticeService(db).update_notice_sync,
+        notice_id,
+        payload,
+        current_admin,
+        prepared_img,
+        prepared_pdf,
     )
 
 
@@ -294,7 +316,7 @@ async def update_notice(
 def delete_notice(
     notice_id: uuid.UUID,
     _: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> MessageResponse:
     """Permanently delete a notice from the database."""
     service = NoticeService(db)
@@ -311,7 +333,7 @@ def publish_notice(
     notice_id: uuid.UUID,
     payload: Optional[NoticeRepublishPayload] = Body(default=None),
     current_admin: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> NoticeAdminResponse:
     """Set notice status to PUBLISHED, optionally extending visibility duration or expiry date."""
     service = NoticeService(db)
@@ -326,7 +348,7 @@ def publish_notice(
 def archive_notice(
     notice_id: uuid.UUID,
     current_admin: Admin = Depends(get_current_admin),
-    db: Session = Depends(get_db),
+    db: Session = db_session_dep,
 ) -> NoticeAdminResponse:
     """Set notice status to ARCHIVED so it is removed from public listings."""
     service = NoticeService(db)

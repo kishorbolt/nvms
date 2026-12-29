@@ -1,7 +1,7 @@
 # Database Schema — V Nalini Vidyalaya School CMS
 
 Database Engine: **PostgreSQL 16**  
-ORM: **SQLAlchemy 2.0** | Migrations: **Alembic** (`0001_initial_schema` → `0002_notice_expiry_duration`)
+ORM: **SQLAlchemy 2.0** | Migrations: **Alembic** (`0001_initial_schema` → `0002_notice_expiry_duration` → `0003_admin_token_version`)
 
 ---
 
@@ -24,6 +24,7 @@ erDiagram
         string password_hash
         string role
         boolean is_active
+        int token_version
         timestamptz last_login_at
         timestamptz created_at
         timestamptz updated_at

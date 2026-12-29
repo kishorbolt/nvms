@@ -38,6 +38,7 @@ class CategoryRepository:
         active_notice_condition = and_(
             Notice.category_id == NoticeCategory.id,
             Notice.status == NoticeStatus.PUBLISHED,
+            or_(Notice.published_at.is_(None), Notice.published_at <= now),
             or_(Notice.expires_at.is_(None), Notice.expires_at > now),
         )
         stmt = (

@@ -10,10 +10,10 @@ from app.models.notice import NoticeStatus
 from app.schemas.category import NoticeCategoryResponse
 from app.schemas.media import MediaResponse
 from app.utils.datetime_utils import (
-    DISPLAY_TIMEZONE_NAME,
     ensure_utc,
     format_ist_human,
     format_ist_iso,
+    get_display_timezone_name,
     utc_now,
 )
 
@@ -97,7 +97,12 @@ class NoticeUpdatePayload(BaseModel):
     pdf_attachment_id: Optional[uuid.UUID] = None
     remove_featured_image: bool = False
     remove_pdf_attachment: bool = False
-    clear_video_url: bool = False
+    remove_video_url: bool = False
+
+    @field_validator("title", "description", mode="before")
+    @classmethod
+    def strip_text(cls, value: Optional[str]) -> Optional[str]:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("video_url", mode="before")
     @classmethod
@@ -148,7 +153,7 @@ class VisibilityOptionItem(BaseModel):
 class VisibilityOptionsResponse(BaseModel):
     """Supported visibility duration presets and display timezone metadata."""
 
-    display_timezone: str = DISPLAY_TIMEZONE_NAME
+    display_timezone: str = Field(default_factory=get_display_timezone_name)
     presets: List[VisibilityOptionItem]
 
 
@@ -184,7 +189,7 @@ class NoticePublicResponse(BaseModel):
     @computed_field
     @property
     def display_timezone(self) -> str:
-        return DISPLAY_TIMEZONE_NAME
+        return get_display_timezone_name()
 
     @computed_field
     @property

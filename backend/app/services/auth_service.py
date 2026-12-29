@@ -1,12 +1,12 @@
 """Administrator authentication and session management service."""
 
 from datetime import datetime, timezone
-from typing import Dict
+from typing import Dict, Optional
 import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import AuthenticationError, PermissionDeniedError
+from app.core.exceptions import AuthenticationError, PermissionDeniedError, ValidationError
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -34,7 +34,11 @@ class AuthService:
 
         token_data = create_access_token(
             subject=str(admin.id),
-            additional_claims={"role": admin.role, "username": admin.username},
+            additional_claims={
+                "role": admin.role,
+                "username": admin.username,
+                "tv": int(admin.token_version or 1),
+            },
         )
         updated_admin = self.repo.update_last_login(admin)
 
@@ -66,6 +70,10 @@ class AuthService:
         if not admin.is_active:
             raise PermissionDeniedError("Administrator account is inactive")
 
+        token_version = claims.get("tv")
+        if token_version is None or int(token_version) != int(admin.token_version or 1):
+            raise AuthenticationError("Authentication token is no longer valid; please sign in again")
+
         return admin, claims
 
     def logout(self, claims: Dict) -> None:
@@ -83,8 +91,15 @@ class AuthService:
         admin: Admin,
         current_password: str,
         new_password: str,
+        current_claims: Optional[Dict] = None,
     ) -> None:
         if not verify_password(current_password, admin.password_hash):
             raise AuthenticationError("Current password is incorrect")
+        if new_password == current_password:
+            raise ValidationError("New password must be different from the current password")
         new_hash = hash_password(new_password)
-        self.repo.update_password(admin, new_hash)
+        # Bumping token_version immediately invalidates ALL tokens across all devices
+        self.repo.update_password(admin, new_hash, bump_token_version=True)
+        # Also revoke current jti for defense in depth
+        if current_claims is not None:
+            self.logout(current_claims)

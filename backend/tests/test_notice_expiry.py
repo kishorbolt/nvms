@@ -185,7 +185,7 @@ def test_automatic_expiry_transition_public_exclusion_and_admin_visibility(
     cat_id = _get_category_id(db_session, "circulars")
     now = datetime.now(timezone.utc)
 
-    # Create a published notice with image + PDF that is already past expires_at
+    # Create a published notice with image + PDF, then age it past expires_at in DB
     create_resp = client.post(
         "/api/v1/admin/notices",
         headers=auth_headers,
@@ -195,7 +195,7 @@ def test_automatic_expiry_transition_public_exclusion_and_admin_visibility(
             "category_id": cat_id,
             "status": "PUBLISHED",
             "published_at": (now - timedelta(days=5)).isoformat(),
-            "expires_at": (now - timedelta(minutes=5)).isoformat(),
+            "expires_at": (now + timedelta(days=1)).isoformat(),
         },
         files={
             "featured_image": ("notice-img.png", _make_png_bytes(), "image/png"),
@@ -207,6 +207,12 @@ def test_automatic_expiry_transition_public_exclusion_and_admin_visibility(
     notice_id = notice["id"]
     img_id = notice["featured_image"]["id"]
     pdf_id = notice["pdf_attachment"]["id"]
+
+    # Simulate passage of time so notice is now overdue
+    orm_age = db_session.get(Notice, notice_id)
+    assert orm_age is not None
+    orm_age.expires_at = now - timedelta(minutes=5)
+    db_session.commit()
 
     # 1. Even BEFORE scheduler runs, public API excludes notices with expires_at <= now
     assert client.get(f"/api/v1/public/notices/{notice_id}").status_code == 404
@@ -257,7 +263,7 @@ def test_republish_expired_notice_and_scheduler_loop(
     cat_id = _get_category_id(db_session)
     now = datetime.now(timezone.utc)
 
-    # Create overdue notice
+    # Create notice then age it past expires_at in DB
     resp = client.post(
         "/api/v1/admin/notices",
         headers=auth_headers,
@@ -267,11 +273,15 @@ def test_republish_expired_notice_and_scheduler_loop(
             "category_id": cat_id,
             "status": "PUBLISHED",
             "published_at": (now - timedelta(days=10)).isoformat(),
-            "expires_at": (now - timedelta(hours=1)).isoformat(),
+            "expires_at": (now + timedelta(days=1)).isoformat(),
         },
     )
     assert resp.status_code == 201
     notice_id = resp.json()["id"]
+    orm_age = db_session.get(Notice, notice_id)
+    assert orm_age is not None
+    orm_age.expires_at = now - timedelta(hours=1)
+    db_session.commit()
 
     # Verify NoticeExpiryScheduler async loop executes sweep cleanly
     async def run_scheduler_briefly():

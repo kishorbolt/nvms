@@ -12,6 +12,10 @@ from app.models.notice_category import NoticeCategory
 from app.utils.datetime_utils import ensure_utc, utc_now
 
 
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class NoticeRepository:
     """Encapsulates public, admin, and analytics queries for school notices."""
 
@@ -31,6 +35,7 @@ class NoticeRepository:
         utc_point = ensure_utc(now) or utc_now()
         return [
             Notice.status == NoticeStatus.PUBLISHED,
+            or_(Notice.published_at.is_(None), Notice.published_at <= utc_point),
             or_(Notice.expires_at.is_(None), Notice.expires_at > utc_point),
         ]
 
@@ -79,14 +84,21 @@ class NoticeRepository:
         if pinned_only:
             filters.append(Notice.is_pinned.is_(True))
         if search and search.strip():
-            term = f"%{search.strip()}%"
-            filters.append(or_(Notice.title.ilike(term), Notice.description.ilike(term)))
-
-        count_stmt = select(func.count(Notice.id)).join(Notice.category).where(*filters)
-        total = self.db.scalar(count_stmt) or 0
+            term = f"%{_escape_like(search.strip())}%"
+            filters.append(
+                or_(
+                    Notice.title.ilike(term, escape="\\"),
+                    Notice.description.ilike(term, escape="\\"),
+                )
+            )
 
         stmt = (
-            self._base_loaded_query()
+            select(Notice, func.count(Notice.id).over().label("_total_count"))
+            .options(
+                joinedload(Notice.category),
+                joinedload(Notice.featured_image),
+                joinedload(Notice.pdf_attachment),
+            )
             .join(Notice.category)
             .where(*filters)
             .order_by(
@@ -97,8 +109,18 @@ class NoticeRepository:
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
-        items = list(self.db.scalars(stmt).unique().all())
-        return items, total
+        rows = self.db.execute(stmt).unique().all()
+        if rows:
+            items = [row[0] for row in rows]
+            total = int(rows[0][1] or 0)
+            return items, total
+
+        if page == 1:
+            return [], 0
+
+        count_stmt = select(func.count(Notice.id)).join(Notice.category).where(*filters)
+        total = self.db.scalar(count_stmt) or 0
+        return [], int(total)
 
     def list_featured_public(self, limit: int = 6) -> List[Notice]:
         now = utc_now()
@@ -140,6 +162,10 @@ class NoticeRepository:
                         ),
                     )
                 )
+            elif status == NoticeStatus.PUBLISHED:
+                # Active published notices only (matches dashboard published_notices count)
+                filters.append(Notice.status == NoticeStatus.PUBLISHED)
+                filters.append(or_(Notice.expires_at.is_(None), Notice.expires_at > now))
             else:
                 filters.append(Notice.status == status)
         if category_id is not None:
@@ -147,8 +173,13 @@ class NoticeRepository:
         if is_pinned is not None:
             filters.append(Notice.is_pinned.is_(is_pinned))
         if search and search.strip():
-            term = f"%{search.strip()}%"
-            filters.append(or_(Notice.title.ilike(term), Notice.description.ilike(term)))
+            term = f"%{_escape_like(search.strip())}%"
+            filters.append(
+                or_(
+                    Notice.title.ilike(term, escape="\\"),
+                    Notice.description.ilike(term, escape="\\"),
+                )
+            )
 
         count_stmt = select(func.count(Notice.id)).where(*filters)
         total = self.db.scalar(count_stmt) or 0
@@ -175,7 +206,7 @@ class NoticeRepository:
         )
         return list(self.db.scalars(stmt).unique().all())
 
-    def expire_overdue_notices(self, now: Optional[datetime] = None) -> int:
+    def expire_overdue_notices(self, now: Optional[datetime] = None, commit: bool = True) -> int:
         """Transition all PUBLISHED notices whose expires_at <= now to EXPIRED."""
         cutoff = ensure_utc(now) or utc_now()
         stmt = (
@@ -188,17 +219,40 @@ class NoticeRepository:
             .values(status=NoticeStatus.EXPIRED, updated_at=cutoff)
         )
         result = self.db.execute(stmt)
-        self.db.commit()
+        if commit:
+            self.db.commit()
         return int(result.rowcount or 0)
 
     def get_dashboard_counts(self) -> dict:
         now = utc_now()
+        active_published = and_(
+            Notice.status == NoticeStatus.PUBLISHED,
+            or_(Notice.expires_at.is_(None), Notice.expires_at > now),
+        )
+        scheduled_published = and_(
+            Notice.status == NoticeStatus.PUBLISHED,
+            Notice.published_at.is_not(None),
+            Notice.published_at > now,
+            or_(Notice.expires_at.is_(None), Notice.expires_at > now),
+        )
+        expired_or_overdue = or_(
+            Notice.status == NoticeStatus.EXPIRED,
+            and_(
+                Notice.status == NoticeStatus.PUBLISHED,
+                Notice.expires_at.is_not(None),
+                Notice.expires_at <= now,
+            ),
+        )
         stmt = select(
             func.count(Notice.id).label("total"),
             func.coalesce(
-                func.sum(case((Notice.status == NoticeStatus.PUBLISHED, 1), else_=0)),
+                func.sum(case((active_published, 1), else_=0)),
                 0,
             ).label("published"),
+            func.coalesce(
+                func.sum(case((scheduled_published, 1), else_=0)),
+                0,
+            ).label("scheduled"),
             func.coalesce(
                 func.sum(case((Notice.status == NoticeStatus.DRAFT, 1), else_=0)),
                 0,
@@ -212,22 +266,7 @@ class NoticeRepository:
                 0,
             ).label("pinned"),
             func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            or_(
-                                Notice.status == NoticeStatus.EXPIRED,
-                                and_(
-                                    Notice.status == NoticeStatus.PUBLISHED,
-                                    Notice.expires_at.is_not(None),
-                                    Notice.expires_at <= now,
-                                ),
-                            ),
-                            1,
-                        ),
-                        else_=0,
-                    )
-                ),
+                func.sum(case((expired_or_overdue, 1), else_=0)),
                 0,
             ).label("expired"),
         )
@@ -235,6 +274,7 @@ class NoticeRepository:
         return {
             "total_notices": int(row.total or 0),
             "published_notices": int(row.published or 0),
+            "scheduled_notices": int(row.scheduled or 0),
             "draft_notices": int(row.draft or 0),
             "archived_notices": int(row.archived or 0),
             "pinned_notices": int(row.pinned or 0),
@@ -242,6 +282,13 @@ class NoticeRepository:
         }
 
     def get_category_breakdown(self) -> list:
+        now = utc_now()
+        # Consistent with dashboard published_notices and admin status=PUBLISHED filter:
+        # counts all non-expired PUBLISHED notices (both live and future-scheduled).
+        non_expired_published = and_(
+            Notice.status == NoticeStatus.PUBLISHED,
+            or_(Notice.expires_at.is_(None), Notice.expires_at > now),
+        )
         stmt = (
             select(
                 NoticeCategory.id,
@@ -249,7 +296,7 @@ class NoticeRepository:
                 NoticeCategory.slug,
                 func.count(Notice.id).label("total_count"),
                 func.coalesce(
-                    func.sum(case((Notice.status == NoticeStatus.PUBLISHED, 1), else_=0)),
+                    func.sum(case((non_expired_published, 1), else_=0)),
                     0,
                 ).label("published_count"),
             )

@@ -1,0 +1,58 @@
+# Caddy v2 reverse proxy & direct static media offload (single-instance local storage).
+# Replace api.example.edu.in and /var/www/vnv/uploads before deployment.
+#
+# NOTE ON LOGIN RATE LIMITING:
+#   Standard Caddy does NOT include a built-in rate limiter. For shared rate limiting
+#   across all Gunicorn workers on /api/v1/admin/auth/login, either build Caddy with
+#   mholt/caddy-ratelimit, enforce limits at Cloudflare/WAF, or use the Nginx config.
+
+api.example.edu.in {
+    encode gzip zstd
+
+    request_body {
+        max_size 20MB
+    }
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+
+    # Direct safe static images (strict flat-stem allowlist, zero FastAPI load)
+    @safe_images path_regexp img ^/uploads/images/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$
+    handle @safe_images {
+        root * /var/www/vnv
+        header Cache-Control "public, max-age=86400, immutable"
+        header Content-Security-Policy "default-src 'none'"
+        header X-Content-Type-Options "nosniff"
+        file_server
+    }
+
+    # Direct safe static PDFs
+    @safe_pdfs path_regexp pdf ^/uploads/pdfs/[A-Za-z0-9_-]+\.pdf$
+    handle @safe_pdfs {
+        root * /var/www/vnv
+        header Cache-Control "public, max-age=86400, immutable"
+        header X-Content-Type-Options "nosniff"
+        file_server
+    }
+
+    # Deny all other /uploads/* paths
+    handle /uploads/* {
+        respond 404
+    }
+
+    # Reverse proxy API requests to Gunicorn + UvicornWorker pool
+    handle {
+        reverse_proxy 127.0.0.1:8000 {
+            header_up X-Forwarded-For {remote_host}
+            transport http {
+                keepalive 30s
+                dial_timeout 5s
+                response_header_timeout 30s
+            }
+        }
+    }
+}

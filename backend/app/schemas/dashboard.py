@@ -22,6 +22,7 @@ class DashboardSummaryResponse(BaseModel):
 
     total_notices: int
     published_notices: int
+    scheduled_notices: int = 0
     draft_notices: int
     archived_notices: int
     pinned_notices: int
